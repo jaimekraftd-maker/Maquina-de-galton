@@ -135,6 +135,24 @@ What the integration does (`lib/ai/anthropic.ts`):
 - **Stop and interruption**: Stop (or closing the tab) aborts the SDK stream through an `AbortSignal`, and the partial reply is saved and marked as interrupted.
 - **Abuse protection**: there is a per-user rate limit (`AI_RATE_LIMIT_PER_MINUTE`), and only one generation can run per conversation at a time.
 
+### Use a local model with LM Studio (default)
+
+`AI_PROVIDER=local` (the default) talks to a model running on your own computer through LM Studio's OpenAI-compatible server. It needs no API key, and nothing leaves your computer.
+
+1. In LM Studio, load a model, open the **Developer** tab and press **Start Server**. The default address is `http://localhost:1234/v1`.
+2. Start Nocturne. It reads the loaded model from `http://localhost:1234/v1/models`. To pick one yourself, set `LOCAL_MODEL`.
+
+Small models (around 4B parameters) get a compact setup:
+
+- The character prompt is short and plain.
+- Only the last 12 messages are sent (`LOCAL_MAX_MESSAGES`, within `LOCAL_CONTEXT_TOKENS`).
+- Older messages that match what you just said are quoted back, so details aren't lost.
+- Replies are capped at 400 tokens (`LOCAL_MAX_TOKENS`).
+
+Any `<think>…</think>` reasoning the model writes is removed before you see it. If LM Studio isn't running, the chat says "LM Studio server is off - open LM Studio and press Start Server" with a Retry button.
+
+The model only ever gets plain chat messages. Nocturne sends no tools or functions in any mode, so the model can't run commands or read or delete files.
+
 ### Use your Claude subscription instead of an API key (personal use)
 
 The `claude-code` provider (`lib/ai/claude-code.ts`) uses the **Claude Agent SDK** (`@anthropic-ai/claude-agent-sdk`). The SDK runs Claude Code behind the scenes, so replies count against your Claude plan's usage limits instead of being billed per token. You don't need an API key.
@@ -188,7 +206,14 @@ Avatar uploads go to a public `avatars` bucket, limited to 2 MB and raster image
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `ANTHROPIC_API_KEY` | for AI replies | – | Anthropic key, read server-side by the SDK |
-| `AI_PROVIDER` | no | `anthropic` | `anthropic` (API key), `claude-code` (your Claude Code login, personal use), or `demo` (development only) |
+| `AI_PROVIDER` | no | `local` | `local` (LM Studio on this computer), `anthropic` (API key), `claude-code` (your Claude Code login, personal use), or `demo` (development only) |
+| `LOCAL_AI_URL` | no | `http://localhost:1234/v1` | LM Studio (or other OpenAI-compatible) server |
+| `LOCAL_MODEL` | no | loaded model | Model id; empty = read from `/v1/models` |
+| `LOCAL_MAX_TOKENS` | no | `400` | Longest local reply |
+| `LOCAL_MAX_MESSAGES` | no | `12` | Recent messages sent to the local model |
+| `LOCAL_CONTEXT_TOKENS` | no | `2500` | Token budget for those messages |
+| `LOCAL_TEMPERATURE` | no | `0.8` | Local model creativity |
+| `LOCAL_TIMEOUT_MS` | no | `300000` | How long to wait for a local reply |
 | `AI_MODEL` | no | `claude-opus-5-5` | Model id |
 | `AI_EFFORT` | no | `medium` | `low`/`medium`/`high`/`xhigh`/`max`/`off` |
 | `AI_MAX_OUTPUT_TOKENS` | no | `16000` | Per-reply cap (includes internal reasoning) |

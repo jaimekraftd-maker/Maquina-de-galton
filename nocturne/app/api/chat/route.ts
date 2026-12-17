@@ -5,7 +5,7 @@ import { getProvider } from "@/lib/ai";
 import { buildContextWindow } from "@/lib/ai/context";
 import { planMemory, RECALL_SHARE, summarize } from "@/lib/ai/memory";
 import { formatRecalled, recall } from "@/lib/ai/recall";
-import { buildSystemPrompt } from "@/lib/ai/prompt";
+import { buildCompactSystemPrompt, buildSystemPrompt, clip } from "@/lib/ai/prompt";
 import { ProviderError } from "@/lib/ai/types";
 import { beginGeneration, endGeneration } from "@/lib/chat/generations";
 import type { ChatErrorBody, ChatStreamEvent } from "@/lib/chat/events";
@@ -128,8 +128,12 @@ export async function POST(request: Request) {
     return fail(500, "storage_error", "Couldn't save your message. Please try again.");
   }
 
-  const system = buildSystemPrompt(character, viewer.displayName);
-  const budget = config.ai.contextMaxTokens;
+  // Small local models get a short prompt and only the latest messages (see ProviderProfile).
+  const profile = provider.profile?.compact ? provider.profile : null;
+  const system = profile
+    ? buildCompactSystemPrompt(character, viewer.displayName)
+    : buildSystemPrompt(character, viewer.displayName);
+  const budget = profile ? profile.historyTokens : config.ai.contextMaxTokens;
 
   // If the client disconnects (tab closed, navigation), stop generating.
   request.signal.addEventListener("abort", () => controller.abort());
@@ -154,7 +158,8 @@ export async function POST(request: Request) {
         // Long chats: fold the oldest messages into the conversation's memory so the
         // character keeps remembering them once they no longer fit in the context.
         let memory = conversation.memory ?? null;
-        const plan = planMemory(history, memory, budget);
+        // Small local models are too slow and too short on context to write summaries.
+        const plan = profile ? { fold: [], throughSeq: null } : planMemory(history, memory, budget);
         if (plan.fold.length && plan.throughSeq !== null) {
           send({ type: "status", text: `Updating ${character.name}'s memory…` });
           try {
@@ -176,16 +181,25 @@ export async function POST(request: Request) {
             console.error("[chat] memory update failed:", err);
           }
         }
-        const recent = memory ? history.filter((m) => m.seq > memory.throughSeq) : history;
+        const recent = profile
+          ? history.slice(-profile.maxHistoryMessages)
+          : memory
+            ? history.filter((m) => m.seq > memory.throughSeq)
+            : history;
         // Quote the earlier messages that relate to what the user just said, word for word,
         // so details the summary condensed (descriptions, designs, names) aren't lost.
-        const older = memory ? history.filter((m) => m.seq <= memory.throughSeq) : [];
+        const older = profile
+          ? history.slice(0, history.length - recent.length)
+          : memory
+            ? history.filter((m) => m.seq <= memory.throughSeq)
+            : [];
         const latest = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
-        const recalled = recall(older, latest, Math.floor(budget * RECALL_SHARE));
+        const recalled = recall(older, latest, profile ? profile.recallTokens : Math.floor(budget * RECALL_SHARE));
+        const summary = memory?.summary ? (profile ? clip(memory.summary, profile.memoryChars) : memory.summary) : null;
         const window = buildContextWindow(
           recent.map((m) => ({ role: m.role, content: m.content })),
           budget,
-          memory?.summary,
+          summary,
           recalled.length ? formatRecalled(recalled, viewer.displayName, character.name) : null,
         );
 
@@ -196,6 +210,10 @@ export async function POST(request: Request) {
           onText: (delta) => {
             text += delta;
             send({ type: "delta", text: delta });
+          },
+          onReset: () => {
+            text = "";
+            send({ type: "reset" });
           },
         });
 

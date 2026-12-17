@@ -30,7 +30,7 @@ export const config = {
   },
   ai: {
     get provider() {
-      return (process.env.AI_PROVIDER || "anthropic").toLowerCase();
+      return (process.env.AI_PROVIDER || "local").toLowerCase();
     },
     get model() {
       return process.env.AI_MODEL || "claude-opus-5-5";
@@ -53,6 +53,34 @@ export const config = {
     },
     get rateLimitPerMinute() {
       return int("AI_RATE_LIMIT_PER_MINUTE", 12, 1, 600);
+    },
+  },
+  /** AI_PROVIDER=local: an OpenAI-compatible server on this computer (LM Studio by default). */
+  local: {
+    get baseUrl() {
+      const raw = (process.env.LOCAL_AI_URL || "http://localhost:1234/v1").trim().replace(/\/+$/, "");
+      // Accept the full chat-completions URL too.
+      return raw.replace(/\/chat\/completions$/, "");
+    },
+    /** Empty means: use the model LM Studio reports at /v1/models. */
+    get model() {
+      return (process.env.LOCAL_MODEL || "").trim();
+    },
+    get maxTokens() {
+      return int("LOCAL_MAX_TOKENS", 400, 64, 4096);
+    },
+    get maxHistoryMessages() {
+      return int("LOCAL_MAX_MESSAGES", 12, 2, 100);
+    },
+    get historyTokens() {
+      return int("LOCAL_CONTEXT_TOKENS", 2500, 500, 100000);
+    },
+    get temperature() {
+      const t = Number.parseFloat(process.env.LOCAL_TEMPERATURE ?? "");
+      return Number.isFinite(t) ? Math.min(2, Math.max(0, t)) : 0.8;
+    },
+    get timeoutMs() {
+      return int("LOCAL_TIMEOUT_MS", 300000, 10000, 1800000);
     },
   },
 };

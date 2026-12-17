@@ -162,6 +162,11 @@ export function ChatView({ conversation, character, initialMessages, providerPro
             case "status":
               setStatus(event.text);
               break;
+            case "reset":
+              // The text so far was hidden reasoning; start the reply over.
+              pendingText.current = "";
+              setStreamText("");
+              break;
             case "delta":
               setStatus(null);
               pendingText.current += event.text;

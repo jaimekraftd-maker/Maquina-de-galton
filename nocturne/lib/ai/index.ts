@@ -3,6 +3,7 @@ import { config } from "@/lib/config";
 import { AnthropicProvider } from "./anthropic";
 import { ClaudeCodeProvider } from "./claude-code";
 import { DemoProvider } from "./demo";
+import { LocalProvider } from "./local";
 import type { ChatProvider } from "./types";
 
 /**
@@ -10,6 +11,7 @@ import type { ChatProvider } from "./types";
  * and register a factory here; nothing else in the app needs to change.
  */
 const PROVIDERS: Record<string, () => ChatProvider> = {
+  local: () => new LocalProvider(),
   anthropic: () => new AnthropicProvider(config.ai.model),
   "claude-code": () => new ClaudeCodeProvider(config.ai.model),
   demo: () => new DemoProvider(),
